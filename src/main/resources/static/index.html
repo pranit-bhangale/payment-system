@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payment System Console</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-mark">PS</span>
+            <div>
+                <h1>Payment System Console</h1>
+                <p class="subtitle">Multi-gateway runtime routing &bull; Razorpay &bull; Stripe &bull; Webhooks</p>
+            </div>
+        </div>
+        <nav class="tabs" role="tablist">
+            <button class="tab active" data-tab="payments" role="tab" aria-selected="true">Payments</button>
+            <button class="tab" data-tab="gateways" role="tab" aria-selected="false">Gateways</button>
+            <button class="tab" data-tab="webhooks" role="tab" aria-selected="false">Webhook Tester</button>
+        </nav>
+    </header>
+
+    <main class="content">
+        <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- Payments Tab -->
+        <section id="tab-payments" class="tab-panel active">
+            <div class="grid-two">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Create Payment</h2>
+                        <span class="pill">POST /api/v1/payments</span>
+                    </div>
+                    <form id="create-payment-form" class="form-grid">
+                        <label>
+                            Merchant Order ID
+                            <input type="text" name="merchantOrderId" required placeholder="ORD-1001" value="ORD-1001">
+                        </label>
+                        <label>
+                            Amount (minor units: paise / cents)
+                            <input type="number" id="amount-minor-input" name="amountMinor" required min="1" value="50000">
+                            <span id="amount-preview" class="hint">Displays as <strong>₹500.00</strong> on checkout</span>
+                        </label>
+                        <label>
+                            Currency (ISO-4217)
+                            <select name="currency">
+                                <option value="INR" selected>INR (Indian Rupee)</option>
+                                <option value="USD">USD (US Dollar)</option>
+                                <option value="EUR">EUR (Euro)</option>
+                                <option value="GBP">GBP (British Pound)</option>
+                            </select>
+                        </label>
+                        <label>
+                            Country (ISO-2)
+                            <input type="text" name="country" maxlength="2" placeholder="IN" value="IN">
+                        </label>
+                        <label>
+                            Gateway Selection (Runtime)
+                            <select name="gateway">
+                                <option value="">Auto-route (Currency / DB Priority)</option>
+                                <option value="RAZORPAY">RAZORPAY</option>
+                                <option value="STRIPE">STRIPE</option>
+                            </select>
+                        </label>
+                        <label>
+                            Tenant ID (optional)
+                            <input type="text" name="tenantId" placeholder="tenant-acme">
+                        </label>
+                        <label class="full-span">
+                            Description
+                            <input type="text" name="description" placeholder="Order checkout payment" value="Demo checkout">
+                        </label>
+                        <label class="full-span">
+                            Idempotency-Key Header
+                            <div class="inline-row">
+                                <input type="text" id="idempotency-key" name="idempotencyKey" placeholder="auto-generated UUID">
+                                <button type="button" class="btn secondary" id="gen-idempotency">Generate</button>
+                            </div>
+                        </label>
+                        <div class="full-span actions">
+                            <button type="button" class="btn secondary" id="rzp-checkout-btn">Pay with Razorpay</button>
+                            <button type="submit" class="btn primary">Create Payment</button>
+                        </div>
+                    </form>
+                    <div class="detail-box mt-16">
+                        <strong>Razorpay Test Mode Credentials</strong>
+                        <div class="kv-grid mt-8">
+                            <span class="kv-key">Test Card</span><code>4100 2800 0000 1007 &middot; CVV: 123 &middot; Exp: 12/26</code>
+                            <span class="kv-key">Test UPI</span><code>test@razorpay</code>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Lookup &amp; Refund</h2>
+                        <span class="pill">GET / POST refunds</span>
+                    </div>
+                    <form id="lookup-form" class="form-grid">
+                        <label class="full-span">
+                            Payment ID (UUID)
+                            <div class="inline-row">
+                                <input type="text" id="lookup-payment-id" required placeholder="Paste payment UUID">
+                                <button type="submit" class="btn secondary">Fetch</button>
+                            </div>
+                        </label>
+                    </form>
+
+                    <div id="payment-detail" class="detail-box empty">
+                        Create or fetch a payment to inspect its state and gateway metadata.
+                    </div>
+
+                    <form id="refund-form" class="form-grid mt-16">
+                        <label>
+                            Refund Amount (blank = full)
+                            <input type="number" name="amountMinor" min="1" placeholder="Full amount">
+                        </label>
+                        <label>
+                            Reason
+                            <input type="text" name="reason" placeholder="Customer request">
+                        </label>
+                        <div class="full-span actions">
+                            <button type="submit" class="btn danger" id="refund-btn" disabled>Initiate Refund</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="card mt-20">
+                <div class="card-header">
+                    <h2>Recent Payments (Live DB Sync)</h2>
+                    <button type="button" class="btn secondary" id="refresh-payments">Refresh</button>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Order ID</th>
+                            <th>Gateway</th>
+                            <th>Amount</th>
+                            <th>Status</th>
+                            <th>External Order</th>
+                            <th>Action</th>
+                        </tr>
+                        </thead>
+                        <tbody id="recent-payments-body">
+                        <tr><td colspan="6" class="hint">Loading payments...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card mt-20">
+                <div class="card-header">
+                    <h2>Last API Response</h2>
+                    <span class="pill" id="last-status">IDLE</span>
+                </div>
+                <pre id="payment-json" class="code-box">{}</pre>
+            </div>
+        </section>
+
+        <!-- Gateways Tab -->
+        <section id="tab-gateways" class="tab-panel">
+            <div class="card">
+                <div class="card-header">
+                    <h2>Runtime Gateway Configuration</h2>
+                    <button type="button" class="btn secondary" id="refresh-gateways">Refresh</button>
+                </div>
+                <p class="hint">
+                    Toggle gateways on/off, adjust routing priority (lower = preferred), and update supported currencies without redeploying.
+                </p>
+                <div id="gateways-list" class="gateway-grid mt-16"></div>
+            </div>
+        </section>
+
+        <!-- Webhooks Tab -->
+        <section id="tab-webhooks" class="tab-panel">
+            <div class="grid-two">
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Signed Webhook Tester</h2>
+                        <span class="pill">POST /api/v1/webhooks/{gateway}</span>
+                    </div>
+                    <form id="webhook-form" class="form-grid">
+                        <label>
+                            Gateway
+                            <select name="gateway" id="wh-gateway">
+                                <option value="RAZORPAY">RAZORPAY</option>
+                                <option value="STRIPE">STRIPE</option>
+                            </select>
+                        </label>
+                        <label>
+                            Webhook Secret (signs locally in browser)
+                            <input type="password" name="secret" id="wh-secret" required placeholder="Matches server env secret">
+                        </label>
+                        <label class="full-span">
+                            Event Template
+                            <div class="inline-row">
+                                <button type="button" class="btn secondary" data-template="captured">payment.captured / succeeded</button>
+                                <button type="button" class="btn secondary" data-template="failed">payment.failed</button>
+                            </div>
+                        </label>
+                        <label class="full-span">
+                            Raw JSON Payload
+                            <textarea id="wh-payload" rows="12" spellcheck="false"></textarea>
+                        </label>
+                        <div class="full-span actions">
+                            <button type="submit" class="btn primary">Sign &amp; Send Webhook</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <h2>Webhook Delivery Result</h2>
+                        <span class="pill" id="wh-status">IDLE</span>
+                    </div>
+                    <div class="detail-box">
+                        <div><strong>Signature Header:</strong> <code id="wh-sig-header">—</code></div>
+                        <div class="mt-8"><strong>Signature Value:</strong> <code id="wh-sig-value" class="wrap">—</code></div>
+                    </div>
+                    <pre id="wh-response" class="code-box mt-16">{}</pre>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
